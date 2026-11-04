@@ -27,7 +27,7 @@
     "test": "jest --bail=1 --runInBand --detectOpenHandles --logHeapUsage --update-snapshot --config=jest.config.ts",
     "test-cov": "npx nyc --reporter=lcovonly npm test --collect-coverage",
     "docs": "npm run clean && npm run build && gulp docs",
-    "clean": "rimraf dist tmp/dist && npm run build",
+    "clean": "npx -y rimraf dist tmp/dist && npm run build",
     "deadcode": "ts-prune",
     "prepare": "husky",
     "lint": "eslint --fix --ext .js,.ts,.cjs,.mjs src test"
@@ -61,7 +61,7 @@
     "@expo/spawn-async": "^1.8.0",
     "bluebird": "^3.7.2",
     "core-js": "^3.49.0",
-    "cross-spawn": "https://github.com/dimaslanjaka/node-cross-spawn/raw/private/release/cross-spawn.tgz",
+    "cross-spawn": "https://github.com/dimaslanjaka/node-cross-spawn/raw/85a5399f99298c761dcd4b4aaf802dcfec502088/release/cross-spawn.tgz",
     "deepmerge-ts": "7",
     "fs-extra": "^11.3.5",
     "glob": "^13.0.6",
@@ -106,13 +106,14 @@
     "babel-jest": "^30.4.1",
     "binary-collections": "^2.0.15",
     "browser-sync": "^3.0.4",
+    "eslint": "^9",
     "gulp": "^5.0.1",
     "husky": "^9.1.7",
     "jest": "^30.4.2",
     "jest-config": "^30.4.2",
     "jest-mock": "^30.4.1",
     "jsonc-parser": "3.3.1",
-    "lint-staged": "^17.0.5",
+    "lint-staged": "16.2.7",
     "minimist": "^1.2.8",
     "nyc": "^18.0.0",
     "prettier": "3.8.3",
@@ -133,9 +134,9 @@
   },
   "resolutions": {
     "sbg-utility": "https://github.com/dimaslanjaka/static-blog-generator/raw/1ca385787f7287155b547c5b97d5ffd5bcfab482/packages/sbg-utility/release/sbg-utility.tgz",
-    "binary-collections": "https://github.com/dimaslanjaka/bin/raw/d07e4fe78eecf6b7dad4f32f76272ba497c8822f/releases/bin.tgz",
-    "cross-spawn": "https://github.com/dimaslanjaka/node-cross-spawn/raw/dd0273f55b21f8c546ba86565b00a2f89151d15a/release/cross-spawn.tgz",
-    "@dimaslanjaka/eslint-base-config": "https://github.com/dimaslanjaka/eslint-base-config/raw/c21437dd8072edf4d78531932ecd586708cd7e43/release/dimaslanjaka-eslint-base-config.tgz",
+    "binary-collections": "https://github.com/dimaslanjaka/bin/raw/f51e7ff07766cd5f7598ed51f58c59f152fe5d69/releases/bin.tgz",
+    "cross-spawn": "https://github.com/dimaslanjaka/node-cross-spawn/raw/85a5399f99298c761dcd4b4aaf802dcfec502088/release/cross-spawn.tgz",
+    "@dimaslanjaka/eslint-base-config": "https://github.com/dimaslanjaka/eslint-base-config/raw/38b2d13009cff91841d0cd36a161924df021fbc7/release/dimaslanjaka-eslint-base-config.tgz",
     "ansi-regex": "^4",
     "glob-parent": "^6.0.2",
     "node.extend": "^2.0.2",
@@ -348,5 +349,6 @@
       "require": "./dist/config/fix-case-sensitive.js",
       "types": "./dist/config/fix-case-sensitive.d.ts"
     }
-  }
+  },
+  "packageManager": "yarn@4.18.1"
 }
