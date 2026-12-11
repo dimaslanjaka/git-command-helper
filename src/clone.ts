@@ -27,7 +27,7 @@ async function clone(options: { cwd: string; remote: string; branch: string; tok
     fs.ensureDirSync(processCwd);
     console.log({ processCwd, relative: path.basename(targetPath) });
     await new Promise<void>((resolve, reject) => {
-      const child = nodeSpawn("git", ["clone", "-b", options.branch, options.remote, targetPath], {
+      const child = nodeSpawn("git", ["clone", "-b", options.branch, "--", options.remote, targetPath], {
         cwd: processCwd,
         stdio: git.isGithubCI ? "pipe" : "inherit"
       });
