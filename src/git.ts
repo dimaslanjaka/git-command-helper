@@ -129,7 +129,7 @@ export class git implements GitOpt {
     if (fs.existsSync(this.cwd)) {
       throw new Error("cwd already exists! " + this.cwd);
     }
-    return await this.spawn("git", ["clone", this.remote, this.cwd], { stdio: "inherit" });
+    return await this.spawn("git", ["clone", "--", this.remote, this.cwd], { stdio: "inherit" });
   }
 
   setToken(token: string) {
