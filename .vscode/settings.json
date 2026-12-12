@@ -1,4 +1,13 @@
 {
+  "files.watcherExclude": {
+    "**/dist/**": true,
+    "**/tmp/**": true,
+    "**/venv/**": true,
+    "**/.venv/**": true,
+    "**/out/**": true,
+    "**/.yarn/**": true,
+    "**/coverage/**": true
+  },
   "emmet.includeLanguages": {
     "ejs": "html"
   },

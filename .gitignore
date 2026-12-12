@@ -30,6 +30,8 @@ coverage/
 tmp/
 .nyc*/
 config_*/
+commit*.txt
+.omo
 
 # =========================
 # Docs

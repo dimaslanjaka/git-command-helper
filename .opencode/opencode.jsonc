@@ -1,14 +1,28 @@
+
 {
   "$schema": "https://opencode.ai/config.json",
-  "autoupdate": true,
-  "snapshot": false,
-  "plugin": [
+  "agents": {
+    "build": {
+      "disabled": true
+    },
+    "plan": {
+      "disabled": true
+    }
+  },
+  "shell": "pwsh",
+  "update": "auto",
+  "snapshots": true,
+  "formatter": false,
+  "lsp": false,
+  "plugins": [
+    "opencode-helicone-session",
+    "oh-my-opencode-slim@latest",
     "envsitter-guard@latest",
     "opencode-mem",
-    "oh-my-opencode-slim@latest",
     "opencode-agent-memory@https://github.com/dimaslanjaka/opencode-file-memory/raw/refs/heads/main/release/opencode-agent-memory.tgz",
     "@tarquinen/opencode-smart-title@latest",
-    "@tarquinen/opencode-dcp@latest"
+    "@tarquinen/opencode-dcp@latest",
+    "opencode-request-logger@https://github.com/Opencode-DCP/opencode-request-logger.git"
   ],
   "instructions": [
     "AGENTS.md",
@@ -16,4 +30,17 @@
     ".github/*.md",
     "packages/*/AGENTS.md"
   ],
+  "mcp": {
+    "servers": {
+      "playwright": {
+        "type": "local",
+        "disabled": false,
+        "command": [
+          "npx",
+          "-y",
+          "@playwright/mcp@latest"
+        ]
+      }
+    }
+  }
 }
