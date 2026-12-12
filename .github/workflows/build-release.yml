@@ -1,224 +1,146 @@
 name: Build Release
+
 on:
-  push:
-    paths-ignore:
-      - "**/*.tgz"
-      - "**/*.gz"
-      - "**/*.tar.gz"
-      - "**/dist/**"
-      - "**/release/**"
-      - "**/releases/**"
-      - "**/_auto*/**"
-      - "**/.husky/**"
-      - "**/garbage-collector/**"
-      - "**/codeql/**"
-      - .github/workflows/tester.yml
-      - "**/*.log"
-      - "**/*.txt"
-      - "**/*.zip"
-      - "**/test*"
-      - "**/docs/**"
-      - "**/*.{spec,test}.{js,ts,cjs,mjs}"
-  workflow_dispatch: {}
+  # push:
+  # paths-ignore:
+  # - '**/*.tgz'
+  # - '**/*.gz'
+  # - '**/dist/**'
+  # - '**/release*/**'
+  # - '**/_auto*/**'
+  # - '**/.husky/**'
+  # - '**/garbage-collector/**'
+  # - '**/codeql/**'
+  # - '.github/workflows/tester.yml'
+  # - '**/*.log'
+  # - '**/*.txt'
+  # - '**/*.zip'
+  # - '**/test*'
+  # - '**/docs/**'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Node.js Package Test"]
+    types:
+      - completed
+
 concurrency:
   group: build-release
   cancel-in-progress: false
+
+permissions:
+  contents: write
+
 jobs:
   build-release:
     name: build release
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     env:
       PUPPETEER_SKIP_DOWNLOAD: "true"
       PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
       NODE_OPTIONS: --max_old_space_size=8192
-      YARN_ENABLE_IMMUTABLE_INSTALLS: false
-      YARN_ENABLE_GLOBAL_CACHE: false
+      YARN_ENABLE_IMMUTABLE_INSTALLS: "false"
       YARN_CHECKSUM_BEHAVIOR: update
-      YARN_CACHE_FOLDER: ${{ github.workspace }}/tmp/yarn-cache
-      CI_NODE_VERSION: 24.16.0
-      PIP_LOCAL_CACHE_DIR: ${{ github.workspace }}/tmp/pip
-      NUITKA_CACHE_DIR: ${{ github.workspace }}/tmp/nuitka-cache
-      ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN || secrets.GITHUB_TOKEN }}
       GH_TOKEN: ${{ secrets.ACCESS_TOKEN || secrets.GITHUB_TOKEN }}
-    runs-on: ubuntu-latest
     steps:
       - name: 🔑 Configure git credentials for GitLab
-        shell: bash
-        run: git config --global url."https://oauth2:${{ secrets.GITLAB_TOKEN
-          }}@gitlab.com/".insteadOf "https://gitlab.com/"
-      - name: ⬇️ Checkout workflow repository
+        run: git config --global url."https://oauth2:${{ secrets.GITLAB_TOKEN }}@gitlab.com/".insteadOf "https://gitlab.com/"
+
+      - name: ⬇️ Checkout
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
           submodules: recursive
-      - name: ⬇️ Setup CI Environment
-        id: setup
-        uses: ./.github/actions/setup-environments
+          token: ${{ secrets.ACCESS_TOKEN || github.token }}
+
+      - name: ⚙️ Setup Node + Yarn
+        uses: actions/setup-node@v4
         with:
           node-version: 24.x
-          python-version: "3.11"
-          token: ${{ secrets.ACCESS_TOKEN || github.token }}
-          prefix-cache-key: ${{ runner.os }}-${{ github.event.repository.name }}-
-      - name: 📝 Dump environment info
-        shell: bash
-        run: |-
-          echo "branch      : ${{ steps.setup.outputs.GITHUB_BRANCH }}"
-          echo "commit msg  : ${{ github.event.head_commit.message }}"
-          echo "commit hash : ${{ steps.setup.outputs.GITHUB_SHA_SHORT }}"
-          echo "commit url  : ${{ steps.setup.outputs.GITHUB_COMMIT_URL }}"
-          echo "runner url  : ${{ steps.setup.outputs.GITHUB_RUNNER_URL }}"
-          echo "cache npm   : ${{ steps.setup.outputs.CACHE_NPM }}"
-          echo "cache yarn  : ${{ steps.setup.outputs.CACHE_YARN }}"
-          echo "package mgr : \"${{ steps.setup.outputs.PACKAGE_MANAGER }}\""
-      - name: 📚 List the state of node modules
-        if: ${{ steps.setup.outputs.CACHE_HIT != 'true' }}
-        shell: bash
-        continue-on-error: true
-        run: >-
-          if [ -f "package-lock.json" ]; then
-            npm list
-          else
-            if [[ "${{ steps.setup.outputs.CURRENT_YARN_VERSION }}" =~ ^[2-9] ]]; then
-              corepack yarn info --all
-            else
-              yarn list
-            fi
-          fi
-      - name: 🧹 Clean project
-        shell: bash
-        run: |-
-          if [ -f "package-lock.json" ]; then
-            npm run clean --if-present
-          else
-            if jq -e '.scripts.clean' package.json > /dev/null; then
-              corepack yarn run clean
-            else
-              echo "[skip] clean not found"
-            fi
-          fi
-      - name: 🔨 Build project
-        shell: bash
-        run: |-
-          if [ -f "package-lock.json" ]; then
-            npm run build
-          else
-            if jq -e '.scripts.build' package.json > /dev/null; then
-              corepack yarn run build
-            else
-              echo "[skip] build not found"
-            fi
-          fi
-      - name: 📦 Upload compiled artifacts
-        uses: actions/upload-artifact@v7
+
+      - name: ⚙️ Setup Python
+        uses: actions/setup-python@v5
         with:
-          name: compiled-output
-          path: |-
-            lib/
-            binaries/
-            dist/
-            *.lock
-            package-lock.json
-          if-no-files-found: error
-      - name: 📦 Pack project
+          python-version: "3.11"
+
+      - name: 📥 Install dependencies
+        run: |
+          corepack enable
+          touch yarn.lock
+          yarn install
+
+      - name: 🧹 Clean
+        run: yarn run clean
+
+      - name: 🔄 Build, Pack & Verify (Retry 3x)
+        uses: nick-fields/retry@v4
+        with:
+          max_attempts: 3
+          retry_wait_seconds: 1
+          timeout_minutes: 30
+          command: |
+            yarn run build
+            yarn run pack
+
+      - name: "🗑️ Remove packageManager from package.json"
         shell: bash
-        run: |-
-          if [ -f "package-lock.json" ]; then
-            npm run pack --if-present
+        run: |
+          # Remove packageManager from package.json if it exists
+          # Prefer jq if available, otherwise use Node.js (cross-platform)
+          if command -v jq >/dev/null 2>&1; then
+            jq 'del(.packageManager)' package.json > temp.json && mv temp.json package.json
+            # Ensure package.json ends with a single empty line
+            awk 'NR==1{print $0} NR>1{print $0} END{print ""}' package.json > temp.json && mv temp.json package.json
           else
-            if jq -e '.scripts.pack' package.json > /dev/null; then
-              corepack yarn run pack --if-present
-            else
-              echo "[skip] pack not found"
-            fi
+            node -e "let f='package.json';let j=require('./'+f);delete j.packageManager;require('fs').writeFileSync(f,JSON.stringify(j,null,2)+'\n');"
           fi
-      - name: 🕵️‍♂️ Check for changes in build artifacts
+
+      # https://github.com/marketplace/actions/verify-changed-files
+      - name: "🕵️‍♂️ Check for changes in build artifacts"
         id: changes
-        shell: bash
-        run: >-
-          PATHS=( ':(glob)release*/*.tgz' )
+        uses: tj-actions/verify-changed-files@v20
+        with:
+          files: |
+            release*/**/*.tgz
+            !node_modules
+            !tmp
 
-
-          TRACKED=$(git diff --name-only HEAD -- "${PATHS[@]}" || true)
-
-          UNTRACKED=$(git ls-files --others --exclude-standard -- "${PATHS[@]}"
-          || true)
-
-
-          FILES=$(printf '%s\n%s\n' "$TRACKED" "$UNTRACKED" | sed '/^$/d' | sort
-          -u)
-
-
-          if [ -n "$FILES" ]; then
-            echo "Found artifact changes"
-          else
-            echo "No artifact changes detected"
-          fi
-
-
-          echo "files<<EOF" >> "$GITHUB_OUTPUT"
-
-          echo "$FILES" >> "$GITHUB_OUTPUT"
-
-          echo "EOF" >> "$GITHUB_OUTPUT"
-
-
-          if [ -z "$FILES" ]; then
-            echo "files_changed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "files_changed=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: 🗑️ Detach submodules to prevent lint-staged errors
-        if: steps.changes.outputs.files_changed == 'true'
-        shell: bash
-        run: find . -maxdepth 2 -name '.git' -not -path './.git' -type f -delete
       - shell: bash
-        name: 📋 Show changed files
-        run: 'echo "Changed files: ${{ steps.changes.outputs.files }}"'
-      - name: 👤 Configure git user/email
-        if: steps.changes.outputs.files_changed == 'true'
-        continue-on-error: true
-        run: >-
-          git config --global user.name 'github-actions[bot]'
+        name: "📋 Show changed files"
+        run: |
+          echo "Changed files: ${{ steps.changes.outputs.changed_files }}"
 
-          git config --global user.email
-          '41898282+github-actions[bot]@users.noreply.github.com'
-      - name: ⚙️ Configure git untracked cache
-        if: steps.changes.outputs.files_changed == 'true'
-        shell: bash
-        run: |-
-          git update-index --untracked-cache
-          git update-index --test-untracked-cache
-          git update-index --no-untracked-cache
-      - name: ➕ Add build files to git
+      - name: "➕ Add build files to git"
         if: steps.changes.outputs.files_changed == 'true'
         continue-on-error: true
-        run: git add -- release*/ || true
-      - name: ⬇️ Pull latest before push
-        run: git pull -X theirs
+        run: |
+          git config set advice.addIgnoredFile false
+          git add release || true
+          git add releases || true
+
+      - name: 🚀 Commit & push changed release tarballs
         if: steps.changes.outputs.files_changed == 'true'
-      - name: 🚀 Push changes to remote
-        if: steps.changes.outputs.files_changed == 'true'
-        shell: bash
-        run: >-
-          if [ $(git diff --cached --name-only | wc -l) -gt "0" ]; then
-            echo "Staged files and their sizes:"
-            for file in $(git diff --cached --name-only); do
-              if [ -f "$file" ]; then
-                size_bytes=$(stat -c%s "$file")
-                size_mb=$((size_bytes / 1024 / 1024))
-                echo "${size_mb}MB $file"
-                if [ "$size_mb" -gt 30 ]; then
-                  echo "Error: $file exceeds 30MB ($size_mb MB). Aborting push."
-                  echo "Listing contents of $file:\n\n"
-                  tar -tzvf "$file"
-                  exit 1
-                fi
-              fi
-            done
-            git commit -m "chore: update build from ${{ env.GITHUB_COMMIT_URL }}" -m "commit hash: ${{ env.GITHUB_SHA_SHORT }}" -m "commit url: ${{ env.GITHUB_COMMIT_URL }}" -m "runner: ${{ env.GITHUB_RUNNER_URL }}"
-            git push
-          fi
-      - name: 🧹 Clean GitHub Actions cache (npx)
-        continue-on-error: true
-        run: npx --legacy-peer-deps -y
-          binary-collections@https://github.com/dimaslanjaka/bin/raw/9688287aecab1a125de2d63fdd30651017a9862e/releases/bin.tgz
-          --repo "${{ github.repository }}" --sha "${{ github.sha }}"
+        run: |
+          # detach submodules so lint-staged/husky don't choke
+          find . -maxdepth 2 -name '.git' -not -path './.git' -type f -delete
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+
+          # abort if any staged file exceeds 30MB
+          for file in $(git diff --cached --name-only); do
+            size_mb=$(( $(stat -c%s "$file") / 1024 / 1024 ))
+            echo "${size_mb}MB $file"
+            if [ "$size_mb" -gt 30 ]; then
+              echo "Error: $file exceeds 30MB. Aborting push."
+              exit 1
+            fi
+          done
+
+          COMMIT_URL="${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}"
+          RUNNER_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          git commit -m "chore: update build from $COMMIT_URL" \
+                     -m "commit hash: ${GITHUB_SHA::7}" \
+                     -m "commit url: $COMMIT_URL" \
+                     -m "runner: $RUNNER_URL"
+          git push
